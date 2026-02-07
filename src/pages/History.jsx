@@ -1,10 +1,12 @@
 // History.jsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, Table, Row, Col, Form, Badge, Button, Alert } from 'react-bootstrap';
-import { Calendar, Filter, Download } from 'lucide-react';
+import { Calendar, Filter, Download, DollarSign, FileText, Clock } from 'lucide-react';
+import StatCard from '../components/StatCard';
 import axios from 'axios';
 
-const SETTINGS_API_BASE_URL = "http://localhost:5000/api/settings";
+import { API_BASE_URL } from '../config';
+const SETTINGS_API_BASE_URL = `${API_BASE_URL}/settings`;
 
 const History = () => {
   const [transactions, setTransactions] = useState([]);
@@ -19,6 +21,16 @@ const History = () => {
   // NEW STATE: Dynamic Currency
   const [currencySymbol, setCurrencySymbol] = useState('₹'); 
   const [currencyCode, setCurrencyCode] = useState('INR'); 
+
+  // NEW STATE: Global Stats
+  const [invoiceStats, setInvoiceStats] = useState({
+      totalCount: 0,
+      totalRevenue: 0,
+      paidCount: 0,
+      pendingCount: 0,
+      overdueCount: 0,
+      draftCount: 0
+  }); 
 
   // --- Utility Functions ---
   const getAuthHeaders = () => {
@@ -90,6 +102,16 @@ const History = () => {
     }
   }, []);
 
+  const fetchInvoiceStats = useCallback(async () => {
+    try {
+        const token = localStorage.getItem('token');
+        const res = await axios.get(`${API_BASE_URL}/invoices/stats`, { headers: { Authorization: `Bearer ${token}` } });
+        setInvoiceStats(res.data);
+    } catch (err) {
+        console.error("Error fetching invoice stats in History:", err);
+    }
+  }, []);
+
 
   const fetchTransactions = useCallback(async () => {
     setLoading(true);
@@ -109,7 +131,7 @@ const History = () => {
         params.end = dateRange.end;
       }
 
-      const response = await axios.get('http://localhost:5000/api/invoices', {
+      const response = await axios.get(`${API_BASE_URL}/invoices`, {
         params,
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -134,8 +156,9 @@ const History = () => {
   const initialFetch = useCallback(async () => {
       setLoading(true);
       await Promise.all([
-          fetchSettings(), // Fetch settings first
-          fetchTransactions()
+          fetchSettings(), 
+          fetchTransactions(),
+          fetchInvoiceStats() // NEW
       ]);
       setLoading(false);
   }, [fetchSettings, fetchTransactions]);
@@ -143,30 +166,42 @@ const History = () => {
 
   useEffect(() => {
     initialFetch();
-  }, [initialFetch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFetch]); 
 
   // --- Sorting and Summaries ---
   
   // 1. Sort the transactions by creation date (Ascending, for sequential numbering)
   const sortedTransactions = useMemo(() => {
-    return transactions.slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    return transactions.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   }, [transactions]);
   
   const transactionsList = sortedTransactions; 
+  
+  // 2. Client-side filtered revenue replaced by Global Stats
 
-  const paidTransactions = useMemo(() => 
-    transactionsList.filter(t => t.status === 'paid')
-  , [transactionsList]);
-
-  const totalRevenue = useMemo(() => 
-    paidTransactions.reduce((sum, t) => sum + (t.total || 0), 0)
-  , [paidTransactions]);
-
-  const pendingTransactionsCount = useMemo(() => 
-    transactionsList.filter(t => t.status === 'pending').length
-  , [transactionsList]);
   
   // --- Action Handlers ---
+  
+  const handleStatusChange = async (invoiceId, newStatus) => {
+    // Optimistic Update
+    const originalTransactions = [...transactions];
+    setTransactions(prev => prev.map(t => 
+        t._id === invoiceId ? { ...t, status: newStatus } : t
+    ));
+
+    try {
+        const token = localStorage.getItem('token');
+        await axios.patch(`${API_BASE_URL}/invoices/${invoiceId}/status`, 
+            { status: newStatus },
+            { headers: { Authorization: `Bearer ${token}` } }
+        );
+    } catch (err) {
+        console.error("Failed to update status:", err);
+        setTransactions(originalTransactions);
+        alert("Failed to update status. Please try again.");
+    }
+  };
 
   const handleApplyFilter = () => {
     fetchTransactions();
@@ -186,7 +221,7 @@ const History = () => {
         params.end = dateRange.end;
       }
 
-      const res = await axios.get('http://localhost:5000/api/invoices/export', { 
+      const res = await axios.get(`${API_BASE_URL}/invoices/export`, { 
           params,
           responseType: 'blob',
           headers: { Authorization: `Bearer ${token}` }
@@ -199,10 +234,10 @@ const History = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      alert('Transaction history exported successfully!');
+      // alert('Transaction history exported successfully!');
     } catch (err) {
       console.error('Export error:', err);
-      alert('Error exporting transactions.');
+      // alert('Error exporting transactions.');
     }
   };
 
@@ -225,37 +260,31 @@ const History = () => {
       {/* Stats Cards */}
       <Row className="g-4 mb-4">
         <Col md={4}>
-          <Card className="text-center shadow-sm border-0 h-100">
-            <Card.Body className="p-4">
-              <div className="bg-success bg-opacity-10 rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: '60px', height: '60px' }}>
-                <span className="text-success fw-bold fs-4">{formatCurrency(totalRevenue)}</span>
-              </div>
-              <h5 className="fw-semibold">Total Revenue</h5>
-              <p className="text-muted mb-0">All paid transactions</p>
-            </Card.Body>
-          </Card>
+          <StatCard
+            title="Total Revenue"
+            value={formatCurrency(invoiceStats.totalRevenue)}
+            subtitle="All paid transactions"
+            icon={DollarSign}
+            color="success"
+          />
         </Col>
         <Col md={4}>
-          <Card className="text-center shadow-sm border-0 h-100">
-            <Card.Body className="p-4">
-              <div className="bg-primary bg-opacity-10 rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: '60px', height: '60px' }}>
-                <span className="text-primary fw-bold fs-4">{transactionsList.length}</span>
-              </div>
-              <h5 className="fw-semibold">Total Transactions</h5>
-              <p className="text-muted mb-0">Filtered transaction count</p>
-            </Card.Body>
-          </Card>
+          <StatCard
+            title="Total Transactions"
+            value={invoiceStats.totalCount}
+            subtitle="All time (Global)"
+            icon={FileText}
+            color="primary"
+          />
         </Col>
         <Col md={4}>
-          <Card className="text-center shadow-sm border-0 h-100">
-            <Card.Body className="p-4">
-              <div className="bg-warning bg-opacity-10 rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: '60px', height: '60px' }}>
-                <span className="text-warning fw-bold fs-4">{pendingTransactionsCount}</span>
-              </div>
-              <h5 className="fw-semibold">Pending</h5>
-              <p className="text-muted mb-0">Awaiting payment</p>
-            </Card.Body>
-          </Card>
+          <StatCard
+            title="Outstanding Count"
+            value={invoiceStats.pendingCount}
+            subtitle="Unpaid Invoices"
+            icon={Clock}
+            color="warning"
+          />
         </Col>
       </Row>
       
@@ -268,14 +297,12 @@ const History = () => {
       {/* Filters */}
       <Card className="shadow-sm border-0 mb-4">
         <Card.Header className="bg-white py-3">
-          <Row className="align-items-center">
-            <Col md={4}>
-              <div className="d-flex align-items-center">
-                <Filter size={18} className="text-muted me-2" />
-                <Form.Select 
+          <Row className="gx-3 align-items-center">
+            <Col md={3} sm={6}>
+                 <Form.Select 
                   value={filterStatus} 
                   onChange={(e) => setFilterStatus(e.target.value)}
-                  className="border-0 bg-light"
+                  className="bg-light"
                   aria-label="Filter by Status"
                 >
                   <option value="all">All Status</option>
@@ -284,45 +311,42 @@ const History = () => {
                   <option value="overdue">Overdue</option>
                   <option value="draft">Draft</option>
                 </Form.Select>
-              </div>
             </Col>
-            <Col md={8}>
-              <Row className="g-2">
-                <Col>
-                  <div className="position-relative">
-                    <Calendar size={16} className="position-absolute top-50 start-3 translate-middle-y text-muted" />
+
+            <Col md={3} sm={6}>
+                <div className="position-relative">
                     <Form.Control
                       type="date"
                       placeholder="Start Date"
                       value={dateRange.start}
                       onChange={(e) => setDateRange({...dateRange, start: e.target.value})}
-                      className="ps-5"
+                      className="" 
                       aria-label="Start Date"
                     />
-                  </div>
-                </Col>
-                <Col>
-                  <div className="position-relative">
-                    <Calendar size={16} className="position-absolute top-50 start-3 translate-middle-y text-muted" />
+                </div>
+            </Col>
+            
+            <Col md={3} sm={6}>
+                <div className="position-relative">
                     <Form.Control
                       type="date"
                       placeholder="End Date"
                       value={dateRange.end}
                       onChange={(e) => setDateRange({...dateRange, end: e.target.value})}
-                      className="ps-5"
+                      className=""
                       aria-label="End Date"
                     />
-                  </div>
-                </Col>
-                <Col xs="auto">
-                  <Button 
-                    variant="primary"
-                    onClick={handleApplyFilter} 
-                  >
-                    Apply
-                  </Button>
-                </Col>
-              </Row>
+                </div>
+            </Col>
+
+            <Col xs="auto">
+              <Button 
+                variant="primary"
+                onClick={handleApplyFilter}
+                className='px-4' 
+              >
+                Apply
+              </Button>
             </Col>
           </Row>
         </Card.Header>
@@ -337,34 +361,34 @@ const History = () => {
               No transactions found for the selected filters.
             </div>
           ) : (
-            <Table responsive hover className="mb-0">
+            <Table responsive hover className="mb-0 align-middle">
               <thead className="bg-light">
                 <tr>
-                  <th>Type</th>
-                  <th>Description</th>
-                  <th>Customer</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Date</th>
-                  <th>Invoice #</th>
+                  <th className="ps-4 py-3">Type</th>
+                  <th className="py-3">Description</th>
+                  <th className="py-3">Customer</th>
+                  <th className="py-3">Amount</th>
+                  <th className="py-3">Status</th>
+                  <th className="py-3">Date</th>
+                  <th className="py-3">Invoice #</th>
                 </tr>
               </thead>
               <tbody>
                 {transactionsList.map((transaction, index) => (
                   <tr key={transaction._id}>
-                    <td>
+                    <td className="ps-4 py-3">
                       <div className="d-flex align-items-center">
                         <span className="me-2">{getTypeIcon('invoice')}</span>
                         <span className="text-capitalize">Invoice</span>
                       </div>
                     </td>
-                    <td>
+                    <td className="py-3">
                       <div>
                         <div className="fw-semibold">Invoice Payment</div>
                         <small className="text-muted">{transaction.items?.length || 0} items</small>
                       </div>
                     </td>
-                    <td>
+                    <td className="py-3">
                       <div className="d-flex align-items-center">
                         <div className="bg-primary rounded-circle d-flex align-items-center justify-content-center me-2" style={{ width: '32px', height: '32px' }}>
                           <span className="text-white fw-bold small">
@@ -374,20 +398,29 @@ const History = () => {
                         {transaction.customer?.name || 'N/A'}
                       </div>
                     </td>
-                    <td className={`fw-semibold text-${getStatusVariant(transaction.status)}`}>
+                    <td className={`fw-semibold py-3 text-${getStatusVariant(transaction.status)}`}>
                       {formatCurrency(transaction.total)}
                     </td>
-                    <td>
-                      <Badge bg={getStatusVariant(transaction.status)} className="rounded-pill">
-                        {transaction.status}
-                      </Badge>
+                    <td className="py-3">
+                      <Form.Select 
+                        size="sm"
+                        value={transaction.status}
+                        onChange={(e) => handleStatusChange(transaction._id, e.target.value)}
+                        className={`border-${getStatusVariant(transaction.status)} text-${getStatusVariant(transaction.status)} fw-bold bg-${getStatusVariant(transaction.status)} bg-opacity-10`}
+                        style={{width: 'auto', minWidth: '100px', fontSize: '0.875rem'}}
+                      >
+                         <option value="paid" className="text-success fw-bold">Paid</option>
+                         <option value="pending" className="text-warning fw-bold">Pending</option>
+                         <option value="overdue" className="text-danger fw-bold">Overdue</option>
+                         <option value="draft" className="text-secondary fw-bold">Draft</option>
+                      </Form.Select>
                     </td>
-                    <td className="text-muted">
+                    <td className="text-muted py-3">
                       {new Date(transaction.createdAt).toLocaleDateString()}
                     </td>
-                    <td className="fw-semibold text-primary">
+                    <td className="fw-semibold text-primary py-3">
                       <div className='d-flex flex-column'>
-                        <span className='fw-bold'>#{getSequentialInvoiceNumber(index)}</span>
+                        <span className='fw-bold'>#{transaction.invoiceNumber}</span>
                       </div>
                     </td>
                   </tr>

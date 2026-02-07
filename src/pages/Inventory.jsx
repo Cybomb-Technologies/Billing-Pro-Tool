@@ -2,9 +2,11 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, Table, Row, Col, Button, Badge, Form, Modal, ProgressBar, InputGroup, Alert } from 'react-bootstrap';
 import { Plus, Search, Package, AlertTriangle, TrendingUp, Edit, Zap, RefreshCw } from 'lucide-react';
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 import { Link } from 'react-router-dom';
+import StatCard from '../components/StatCard';
 
-const SETTINGS_API_BASE_URL = "http://localhost:5000/api/settings";
+const SETTINGS_API_BASE_URL = `${API_BASE_URL}/settings`;
 
 const Inventory = () => {
   const [products, setProducts] = useState([]);
@@ -70,11 +72,15 @@ const Inventory = () => {
   const fetchInventory = useCallback(async () => {
     try {
       const token = localStorage.getItem('token');
-      const response = await axios.get('http://localhost:5000/api/products', {
-        headers: { Authorization: `Bearer ${token}` }
+      const response = await axios.get(`${API_BASE_URL}/products`, {
+        headers: { Authorization: `Bearer ${token}` },
+        params: { limit: 1000 }
       });
 
-      const productsWithStock = response.data.map(product => ({
+      const productsData = response.data.products || response.data;
+      const productsArray = Array.isArray(productsData) ? productsData : [];
+
+      const productsWithStock = productsArray.map(product => ({
         ...product,
         stock: product.stock ?? 0,
         costPrice: product.costPrice ?? product.price * 0.5,
@@ -130,7 +136,7 @@ const Inventory = () => {
         const token = localStorage.getItem('token');
         const newStock = currentProduct.stock + restockAmount;
         
-        await axios.put(`http://localhost:5000/api/products/${currentProduct._id}/stock`, {
+        await axios.put(`${API_BASE_URL}/products/${currentProduct._id}/stock`, {
             stock: newStock 
         }, {
           headers: getAuthHeaders()
@@ -177,7 +183,7 @@ const Inventory = () => {
   }
 
   return (
-    <div className="p-4">
+    <div className="p-4 d-flex flex-column flex-grow-1">
       {/* Alert */}
       {alert.show && (
         <Alert variant={alert.type} className="position-fixed top-0 end-0 m-3" style={{ zIndex: 1050 }}>
@@ -211,73 +217,41 @@ const Inventory = () => {
       {/* Stats Cards */}
       <Row className="g-4 mb-4">
         <Col md={3}>
-          <Card className="shadow-sm border-0 h-100">
-            <Card.Body className="p-4">
-              <div className="d-flex justify-content-between align-items-start">
-                <div>
-                  <h6 className="text-muted mb-2">Total Products</h6>
-                  <h3 className="fw-bold text-primary">{products.length}</h3>
-                </div>
-                <div className="bg-primary bg-opacity-10 rounded-circle p-3">
-                  <Package size={24} className="text-primary" />
-                </div>
-              </div>
-            </Card.Body>
-          </Card>
+          <StatCard
+            title="Total Products"
+            value={products.length}
+            icon={Package}
+            color="primary"
+          />
         </Col>
         <Col md={3}>
-          <Card className="shadow-sm border-0 h-100">
-            <Card.Body className="p-4">
-              <div className="d-flex justify-content-between align-items-start">
-                <div>
-                  <h6 className="text-muted mb-2">Low Stock</h6>
-                  <h3 className="fw-bold text-warning">{lowStockProducts.length}</h3>
-                </div>
-                <div className="bg-warning bg-opacity-10 rounded-circle p-3">
-                  <AlertTriangle size={24} className="text-warning" />
-                </div>
-              </div>
-            </Card.Body>
-          </Card>
+          <StatCard
+            title="Low Stock"
+            value={lowStockProducts.length}
+            icon={AlertTriangle}
+            color="warning"
+          />
         </Col>
         <Col md={3}>
-          <Card className="shadow-sm border-0 h-100">
-            <Card.Body className="p-4">
-              <div className="d-flex justify-content-between align-items-start">
-                <div>
-                  <h6 className="text-muted mb-2">Out of Stock</h6>
-                  <h3 className="fw-bold text-danger">
-                    {outOfStockProducts.length}
-                  </h3>
-                </div>
-                <div className="bg-danger bg-opacity-10 rounded-circle p-3">
-                  <AlertTriangle size={24} className="text-danger" />
-                </div>
-              </div>
-            </Card.Body>
-          </Card>
+           <StatCard
+            title="Out of Stock"
+            value={outOfStockProducts.length}
+            icon={AlertTriangle} // Or maybe XCircle? AlertTriangle is fine.
+            color="danger"
+          />
         </Col>
         <Col md={3}>
-          <Card className="shadow-sm border-0 h-100">
-            <Card.Body className="p-4">
-              <div className="d-flex justify-content-between align-items-start">
-                <div>
-                  <h6 className="text-muted mb-2">Inventory Value (Cost)</h6>
-                  <h3 className="fw-bold text-success">
-                    {formatCurrency(totalInventoryValue)}
-                  </h3>
-                </div>
-                <div className="bg-success bg-opacity-10 rounded-circle p-3">
-                  <TrendingUp size={24} className="text-success" />
-                </div>
-              </div>
-            </Card.Body>
-          </Card>
+          <StatCard
+            title="Inventory Value (Cost)"
+            value={formatCurrency(totalInventoryValue)}
+            icon={TrendingUp}
+            color="success"
+          />
         </Col>
       </Row>
 
       {/* Main Inventory Table */}
-      <Card className="shadow-sm border-0 mb-4">
+      <Card className="shadow-sm border-0 mb-4 flex-grow-1 d-flex flex-column">
         <Card.Header className="bg-white py-3">
           <Row className="align-items-center">
             <Col md={6}>
@@ -299,23 +273,24 @@ const Inventory = () => {
             </Col>
           </Row>
         </Card.Header>
-        <Card.Body className="p-0">
-          <Table responsive hover className="mb-0">
+        <Card.Body className="p-0 flex-grow-1 d-flex flex-column">
+          <div className="table-responsive flex-grow-1">
+            <Table hover className="mb-0 align-middle">
             <thead className="bg-light">
               <tr>
-                <th>Product</th>
-                <th>SKU</th>
-                <th>Category</th>
-                <th>Price</th>
-                <th>Stock Level</th>
-                <th>Status</th>
-                <th style={{ width: '150px' }}>Actions</th>
+                <th className="ps-4 py-3">Product</th>
+                <th className="py-3">SKU</th>
+                <th className="py-3">Category</th>
+                <th className="py-3">Price</th>
+                <th className="py-3">Stock Level</th>
+                <th className="py-3">Status</th>
+                <th style={{ width: '' }} className="text-center py-3">Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredProducts.map(product => (
                 <tr key={product._id}>
-                  <td>
+                  <td className="ps-4 py-3">
                     <div className="d-flex align-items-center">
                       <div className="bg-light rounded-circle d-flex align-items-center justify-content-center me-3" style={{ width: '40px', height: '40px' }}>
                         <Package size={18} className="text-muted" />
@@ -326,14 +301,14 @@ const Inventory = () => {
                       </div>
                     </div>
                   </td>
-                  <td>
+                  <td className="py-3">
                     <Badge bg="outline-secondary" className="border border-secondary text-dark">
                       {product.sku || 'N/A'}
                     </Badge>
                   </td>
-                  <td>{product.category || 'N/A'}</td>
-                  <td className="fw-semibold">{formatCurrency(product.price)}</td>
-                  <td>
+                  <td className="py-3">{product.category || 'N/A'}</td>
+                  <td className="fw-semibold py-3">{formatCurrency(product.price)}</td>
+                  <td className="py-3">
                     <div className="d-flex align-items-center">
                       <div className="flex-grow-1 me-3">
                         <ProgressBar 
@@ -345,28 +320,22 @@ const Inventory = () => {
                       <small className="fw-semibold">{product.stock} units</small>
                     </div>
                   </td>
-                  <td>
+                  <td className="py-3">
                     <Badge bg={getStockVariant(product.stock, product.lowStockThreshold)} className="rounded-pill">
                       {getStockStatusLabel(product.stock, product.lowStockThreshold)}
                     </Badge>
                   </td>
-                  <td>
-                    <div className="d-flex gap-2">
+                  <td className="py-3">
+                  <div className="d-flex gap-2 justify-content-end">
                       <Button 
-                        variant="outline-success" 
+                        variant="outline-primary" 
                         size="sm" 
-                        title="Restock"
+                        className="d-flex align-items-center"
+                        title="Restock Product"
                         onClick={() => openRestockModal(product)}
                       >
-                        <Zap size={14} />
-                      </Button>
-                      <Button 
-                        variant="outline-secondary" 
-                        size="sm"
-                        title="Edit Product Details"
-                        onClick={() => showAlert('Use the main Products page to edit full product details.', 'info')}
-                      >
-                        <Edit size={14} />
+                        <Zap size={14} className="me-1" />
+                        Restock
                       </Button>
                     </div>
                   </td>
@@ -381,6 +350,7 @@ const Inventory = () => {
               )}
             </tbody>
           </Table>
+          </div>
         </Card.Body>
       </Card>
 

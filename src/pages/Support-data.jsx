@@ -5,8 +5,11 @@ import axios from 'axios';
 import { io } from 'socket.io-client';
 
 // --- Configuration for Data Fetching ---
-const SUPPORT_API_BASE_URL = 'http://localhost:5000/api/support';
-const SOCKET_URL = 'http://localhost:5000'; // Your backend URL
+import { API_BASE_URL, SERVER_URL } from '../config';
+
+// --- Configuration for Data Fetching ---
+const SUPPORT_API_BASE_URL = `${API_BASE_URL}/support`;
+const SOCKET_URL = SERVER_URL; // Your backend URL
 
 // --- Mock Data Structure (for emails only) ---
 const mockEmails = [
