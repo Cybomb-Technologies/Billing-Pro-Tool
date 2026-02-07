@@ -6,7 +6,7 @@ dotenv.config();
 
 const createDemoUser = async () => {
   try {
-    await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/billing_app');
+    await mongoose.connect(process.env.MONGODB_URI);
     
     const demoUser = new User({
       username: 'admin',

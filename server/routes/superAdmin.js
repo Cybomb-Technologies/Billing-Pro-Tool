@@ -14,7 +14,7 @@ const requireSuperAdmin = (req, res, next) => {
     // For now, using a simple API Key header for demonstration/simplicity as requested
     // This allows you to manage it without building a full separate admin frontend login yet if you just use Postman
     const adminKey = req.headers['x-admin-key'];
-    if (adminKey !== process.env.SUPER_ADMIN_KEY && adminKey !== 'secret-admin-key-123') {
+    if (adminKey !== process.env.SUPER_ADMIN_KEY && adminKey !== 'Cybomb@2026') {
         return res.status(403).json({ message: 'Access Denied: Invalid Super Admin Key' });
     }
     next();

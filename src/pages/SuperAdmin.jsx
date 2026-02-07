@@ -59,6 +59,14 @@ const SuperAdmin = () => {
     
     const [orgForm, setOrgForm] = useState({ name: '', ownerEmail: '', password: '', planType: 'self' });
     const [tenantForm, setTenantForm] = useState({ organizationId: '', name: '', slug: '', status: 'active', adminEmail: '', adminPassword: '' });
+<<<<<<< HEAD
+
+    // Login State (Moved to top level)
+    const [showPassword, setShowPassword] = useState(false);
+    const [loginLoading, setLoginLoading] = useState(false);
+    const [loginError, setLoginError] = useState('');
+=======
+>>>>>>> 3aceb55f272735a995b9787704ab8414d3921b42
     
 
     useEffect(() => {
@@ -303,6 +311,26 @@ const SuperAdmin = () => {
 
 
     // --- Render Login Screen ---
+<<<<<<< HEAD
+    const handleVerifyLogin = async (e) => {
+        e.preventDefault();
+        setLoginLoading(true);
+        setLoginError('');
+        try {
+            await superAdminService.verify(adminKey);
+            // If successful
+            localStorage.setItem('billing_admin_key', adminKey);
+            setIsAuthenticated(true);
+        } catch (err) {
+            setLoginError('Invalid Password. Access Denied.');
+        } finally {
+            setLoginLoading(false);
+        }
+    };
+
+    // --- Render Login Screen ---
+    if (!isAuthenticated) {
+=======
     if (!isAuthenticated) {
         const [showPassword, setShowPassword] = useState(false);
         const [loginLoading, setLoginLoading] = useState(false);
@@ -324,6 +352,7 @@ const SuperAdmin = () => {
             }
         };
 
+>>>>>>> 3aceb55f272735a995b9787704ab8414d3921b42
         return (
             <Container className="d-flex align-items-center justify-content-center" style={{ minHeight: '100vh', background: '#f4f6f9' }}>
                 <Card className="shadow-sm border-0" style={{ width: '400px' }}>
